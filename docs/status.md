@@ -21,6 +21,7 @@
 
 - `scripts/rebalance.py` + `src/rebalance/` 사용. 목표 비중 파일을 받아 매도 → 체결 확인 → 매수 → 결과 대조 순으로 1회 실행
 - 모의투자 서버 고정, `--execute` 없으면 계획만 출력. DB·Airflow 불필요
+- 미국: `--market us --capital <달러>`. 목표 파일에 `exchanges`(ND·NY·NA) 필요. 2026-12-28 모의계좌에서 매수·종목 교체 확인. 뉴욕 시각 09:35~12:45에만 주문(조기 폐장일 대비)
 - 정지: `outputs/rebalance/STOP` 파일 생성. 주문 직전마다 확인
 - 주문 접수 여부가 불확실하면 재전송 없이 중단. 미체결이 남아 있으면 시작하지 않음
 - `scripts/live_trader.py`는 아래 결함이 남아 있어 사용하지 않음

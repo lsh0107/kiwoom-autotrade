@@ -54,6 +54,7 @@ class Runner:
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = datetime.now,
         fill_checks: int = 30,
+        limit_price: Callable[[int, int | None], int] = buy_limit_price,
     ) -> None:
         self._broker = broker
         self._limits = limits
@@ -62,6 +63,7 @@ class Runner:
         self._sleep = sleep
         self._now = now
         self._fill_checks = fill_checks
+        self._limit_price = limit_price
         self._rejects = 0
 
     def _log(self, event: str, **data: Any) -> None:
@@ -103,7 +105,7 @@ class Runner:
         expected = self._quantities()
         for order in second.buys:
             quote = quotes[order.symbol]
-            price = buy_limit_price(quote.price, quote.upper_limit)
+            price = self._limit_price(quote.price, quote.upper_limit)
             quantity = min(order.quantity, cash // price)
             if quantity < order.quantity:
                 self._log("buy_reduced", symbol=order.symbol, want=order.quantity, qty=quantity)

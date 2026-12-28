@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -25,6 +26,9 @@ _CHART = "/api/dostk/chart"
 _INTERVAL = {"kt00001": 1.1, "kt00018": 1.1}
 _DEFAULT_INTERVAL = 0.4
 _RATE_LIMIT_CODES = ("1700", "1701", "1702")
+_SERVER_TIMEOUT = "Timeover"  # HTTP 200, 오류코드 2000으로 옴 (2026-12-28 확인)
+# 접수되지 않았음이 확실한 응답: 원장 거절(RC4007 등), 입력·한도 오류(1xxx), 인증 오류(8xxx)
+_REJECTED = re.compile(r"RC\d{4}|\[[18]\d{3}[:\]]")
 _MAX_PAGES = 20
 
 
@@ -42,10 +46,10 @@ class OrderUnknownError(KiwoomError):
 
 @dataclass(frozen=True)
 class Quote:
-    """현재가와 상한가."""
+    """현재가와 상한가. 상한가가 없는 시장은 None."""
 
     price: int
-    upper_limit: int
+    upper_limit: int | None
 
 
 @dataclass(frozen=True)
@@ -76,6 +80,8 @@ def _symbol(raw: object) -> str:
 
 class MockKiwoom:
     """모의투자 계좌 조회와 주문."""
+
+    _order_url = _ORDER
 
     def __init__(
         self,
@@ -145,6 +151,9 @@ class MockKiwoom:
             message = str(data.get("return_msg", ""))
             if resp.status_code == 429 or any(c in message for c in _RATE_LIMIT_CODES):
                 error = "호출 한도 초과"
+                continue
+            if _SERVER_TIMEOUT in message:
+                error = "서버 응답 시간 초과"
                 continue
             if resp.status_code != 200 or data.get("return_code") != 0:
                 raise KiwoomError(f"{api_id} 실패: {message}")
@@ -221,16 +230,17 @@ class MockKiwoom:
 
     def _send(self, api_id: str, body: dict[str, str]) -> str:
         try:
-            resp = self._post(_ORDER, api_id, body)
+            resp = self._post(self._order_url, api_id, body)
             data: dict[str, Any] = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise OrderUnknownError(f"주문 응답 확인 불가: {type(exc).__name__}") from None
         code, order_no = data.get("return_code"), str(data.get("ord_no") or "")
         if resp.status_code == 200 and code == 0 and order_no:
             return order_no
-        if resp.status_code < 500 and code not in (None, 0):
-            raise OrderRejectedError(str(data.get("return_msg", "")))
-        raise OrderUnknownError(f"주문 응답 이상 (HTTP {resp.status_code})")
+        message = str(data.get("return_msg", ""))
+        if resp.status_code < 500 and code not in (None, 0) and _REJECTED.search(message):
+            raise OrderRejectedError(message)
+        raise OrderUnknownError(f"주문 응답 이상 (HTTP {resp.status_code}): {message}")
 
     def buy_limit(self, symbol: str, quantity: int, price: int) -> str:
         """지정가 매수 (kt10000). 주문번호 반환."""

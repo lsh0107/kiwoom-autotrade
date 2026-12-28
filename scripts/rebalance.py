@@ -5,6 +5,7 @@
     uv run python scripts/rebalance.py targets.json --capital 10000000 --execute  # 모의 주문
 
 targets.json: {"as_of": "2026-12-28", "strategy": "이름", "weights": {"005930": 0.05}}
+미국: --market us. 금액은 달러, 파일에 "exchanges": {"KO": "NY", "NVDA": "ND"} 추가
 정지: outputs/rebalance/STOP 파일 생성
 """
 
@@ -18,17 +19,22 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.rebalance.kiwoom_mock import KiwoomError, MockKiwoom  # noqa: E402
-from src.rebalance.plan import Limits, PlanError  # noqa: E402
+from src.rebalance.kiwoom_us_mock import EXCHANGES, MockKiwoomUS, us_buy_limit_price  # noqa: E402
+from src.rebalance.plan import Limits, PlanError, buy_limit_price  # noqa: E402
 from src.rebalance.runner import Runner, StoppedError  # noqa: E402
 from src.utils.time import now_kst  # noqa: E402
 
 OUT = ROOT / "outputs" / "rebalance"
 MAX_DIFF = 0.03  # 이보다 크면 실패로 보고
+# 미국은 오후 1시에 일찍 닫는 날이 있어 그 전까지만 주문
+HOURS = {"kr": ("0905", "1510"), "us": ("0935", "1245")}
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 def load_env(path: Path) -> None:
@@ -50,23 +56,37 @@ def load_targets(path: Path, days: list[tuple[str, int]]) -> dict[str, float]:
     return {str(s): float(w) for s, w in data["weights"].items()}
 
 
-def market_is_open(days: list[tuple[str, int]], now: datetime) -> bool:
-    """09:05~15:10이고 오늘 실제로 거래된 경우만 True. 휴장·지연 개장을 거래량으로 구분."""
+def load_exchanges(path: Path) -> dict[str, str]:
+    """미국 목표 파일의 종목별 거래소. 모든 종목에 있어야 함."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    exchanges = {str(s): str(e) for s, e in data.get("exchanges", {}).items()}
+    bad = [s for s in data["weights"] if exchanges.get(s) not in EXCHANGES]
+    if bad:
+        raise PlanError(f"거래소 코드 없음: {bad}")
+    return exchanges
+
+
+def market_is_open(days: list[tuple[str, int]], now: datetime, market: str = "kr") -> bool:
+    """주문 시간(HOURS)이고 오늘 실제로 거래된 경우만 True. 휴장·지연 개장을 거래량으로 구분."""
     day, volume = days[0]
-    return day == f"{now:%Y%m%d}" and volume > 0 and "0905" <= f"{now:%H%M}" <= "1510"
+    start, end = HOURS[market]
+    return day == f"{now:%Y%m%d}" and volume > 0 and start <= f"{now:%H%M}" <= end
 
 
 def main() -> int:
     """CLI 진입점."""
     ap = argparse.ArgumentParser(description="모의투자 리밸런싱")
     ap.add_argument("targets", type=Path)
-    ap.add_argument("--capital", type=int, required=True, help="사용할 최대 금액(원)")
-    ap.add_argument("--max-buy", type=int, help="매수 1건 한도(원). 기본: capital의 15%%")
+    ap.add_argument("--capital", type=int, required=True, help="사용할 최대 금액(원, 미국은 달러)")
+    ap.add_argument("--market", choices=("kr", "us"), default="kr")
+    ap.add_argument("--max-buy", type=int, help="매수 1건 한도. 기본: capital의 15%%")
     ap.add_argument("--execute", action="store_true", help="모의 주문 전송")
     args = ap.parse_args()
 
     load_env(ROOT / ".env")
-    now = now_kst()
+    us = args.market == "us"
+    now = now_kst().astimezone(NEW_YORK) if us else now_kst()
+    unit = 100 if us else 1  # 미국은 센트로 계산
     OUT.mkdir(parents=True, exist_ok=True)
     with (OUT / "lock").open("w") as lock:
         try:
@@ -74,23 +94,46 @@ def main() -> int:
         except BlockingIOError:
             print("이미 실행 중")
             return 2
-        broker = MockKiwoom(os.environ["KIWOOM_MOCK_APP_KEY"], os.environ["KIWOOM_MOCK_APP_SECRET"])
+        broker: MockKiwoom | None = None
         try:
+            if us:
+                broker = MockKiwoomUS(
+                    os.environ["KIWOOM_MOCK_US_APP_KEY"],
+                    os.environ["KIWOOM_MOCK_US_APP_SECRET"],
+                    load_exchanges(args.targets),
+                )
+            else:
+                broker = MockKiwoom(
+                    os.environ["KIWOOM_MOCK_APP_KEY"], os.environ["KIWOOM_MOCK_APP_SECRET"]
+                )
             broker.login()
             days = broker.trading_days(f"{now:%Y%m%d}")
-            if args.execute and not market_is_open(days, now):
-                print("장이 열려 있지 않아 주문하지 않음 (거래일 09:05~15:10)")
+            if args.execute and not market_is_open(days, now, args.market):
+                print(
+                    "장이 열려 있지 않아 주문하지 않음 (현지 시각 {}~{})".format(
+                        *HOURS[args.market]
+                    )
+                )
                 return 2
             weights = load_targets(args.targets, days)
             max_buy = int(args.capital * 0.15) if args.max_buy is None else args.max_buy
-            limits = Limits(args.capital, max_buy)
+            limits = Limits(
+                args.capital * unit, max_buy * unit, min_trade_amount=10_000 if us else 100_000
+            )
             runner = Runner(
-                broker, limits, OUT / f"{now:%Y-%m-%d}.jsonl", OUT / "STOP", now=now_kst
+                broker,
+                limits,
+                OUT / f"{'us-' if us else ''}{now:%Y-%m-%d}.jsonl",
+                OUT / "STOP",
+                now=now_kst,
+                limit_price=us_buy_limit_price if us else buy_limit_price,
             )
             if not args.execute:
                 plan, _ = runner.plan(weights)
+                digits = 2 if us else 0
                 for o in [*plan.sells, *plan.buys]:
-                    print(f"{o.side:4s} {o.symbol} {o.quantity:>7,}주 @ {o.price:,}")
+                    price = f"{o.price / unit:,.{digits}f}"
+                    print(f"{o.side:4s} {o.symbol} {o.quantity:>7,}주 @ {price}")
                 print(f"매도 {len(plan.sells)}건, 매수 {len(plan.buys)}건 (계획만, 주문 안 함)")
                 return 0
             diff = runner.execute(weights)
@@ -104,7 +147,8 @@ def main() -> int:
             print(f"중단: {exc}")
             return 1
         finally:
-            broker.close()
+            if broker is not None:
+                broker.close()
 
 
 if __name__ == "__main__":

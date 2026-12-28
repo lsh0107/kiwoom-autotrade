@@ -32,6 +32,8 @@ from src.rebalance.plan import (
 from src.rebalance.runner import Runner, StoppedError
 
 KST = ZoneInfo("Asia/Seoul")
+REJECTED = {"return_code": 20, "return_msg": "[2000](RC4007:매매불가 종목)"}
+TIMEOVER = {"return_code": 20, "return_msg": "[2000](1:Timeover response)"}
 LIMITS = Limits(capital=10_000_000, max_buy_amount=6_000_000, cash_buffer=0.0)
 
 
@@ -310,13 +312,16 @@ def test_blank_number_is_error_not_zero() -> None:
         c.quote("005930")
 
 
-def test_read_retries_rate_limit() -> None:
+@pytest.mark.parametrize(
+    "error", [{"return_code": 5, "return_msg": "[1700:한도]"}, TIMEOVER], ids=["limit", "timeover"]
+)
+def test_read_retries_temporary_error(error: dict[str, object]) -> None:
     seen: list[int] = []
 
     def handler(_: httpx.Request) -> httpx.Response:
         seen.append(1)
         if len(seen) == 1:
-            return httpx.Response(200, json={"return_code": 5, "return_msg": "[1700:한도]"})
+            return httpx.Response(200, json=error)
         return httpx.Response(200, json={"return_code": 0, "cur_prc": "+100", "upl_pric": "+130"})
 
     assert client(handler).quote("005930") == Quote(100, 130)
@@ -349,9 +354,12 @@ def test_order_responses() -> None:
     assert (bodies[1]["trde_tp"], bodies[1]["ord_uv"]) == ("3", "")
     assert bodies[2]["cncl_qty"] == "0"
 
-    reject = client(lambda _: httpx.Response(200, json={"return_code": 20, "return_msg": "거부"}))
+    reject = client(lambda _: httpx.Response(200, json=REJECTED))
     with pytest.raises(OrderRejectedError):
         reject.sell_market("005930", 1)
+    timeover = client(lambda _: httpx.Response(200, json=TIMEOVER))
+    with pytest.raises(OrderUnknownError):
+        timeover.sell_market("005930", 1)
     broken = client(lambda _: httpx.Response(200, json={"return_code": 0}))
     with pytest.raises(OrderUnknownError):
         broken.sell_market("005930", 1)

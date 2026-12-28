@@ -78,11 +78,13 @@ def tick_size(price: int) -> int:
     return 1_000
 
 
-def buy_limit_price(price: int, upper_limit: int, slip: float = 0.01) -> int:
+def buy_limit_price(price: int, upper_limit: int | None, slip: float = 0.01) -> int:
     """현재가보다 slip만큼 높은 지정가. 상한가를 넘지 않음.
 
     시장가 매수는 상한가 기준으로 증거금이 잡혀 현금이 남아도 거부될 수 있어 지정가를 사용.
     """
+    if upper_limit is None:
+        raise PlanError("상한가 없음")
     raw = min(int(price * (1 + slip)), upper_limit)
     return raw - raw % tick_size(raw)
 
