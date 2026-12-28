@@ -3,7 +3,7 @@
 PR 1 (multi-strategy controller): legacy ACTIVE_STRATEGY compatibility guard 의
 현재 동작을 고정하는 회귀 테스트. 실제 제거/대체 전(PR 5+)까지 이 동작은 보존돼야
 한다 (6/15 본 관찰 guard). 인벤토리/제거 계획은
-``docs/design/active-strategy-legacy-audit.md`` 참조.
+``docs/decisions.md`` 참조.
 """
 
 from __future__ import annotations

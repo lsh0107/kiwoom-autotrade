@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# regime daily dry-run 루틴 (6/15 본 관찰 전까지 매일 실행).
+# regime dry-run.
 #
 # 이미 만든 R3(regime report) + R4(allocation dry-run) 을 실제 데이터로 돌려
 # 매일 regime/전략 판단을 갱신한다. **거래 0 / DB write 0 / decision POST 0 /
 # broker order 0.** 산출물은 2계층:
 #   - private(실계좌 금융정보 포함): outputs/regime/<DATE>/*  → .gitignore (커밋 금지)
-#   - public-safe 요약: docs/observation/<DATE>-regime-dryrun-summary.md → 커밋 가능
+#   - public-safe 요약: outputs/regime/<DATE>/summary.md (커밋하지 않음)
 #
 # 입력(lab + kiwoom read-only 로 사전 생성, 본 스크립트의 인자):
 #   - R3 입력: regime timeline + proposal overlay JSON (ai-hedge-fund-lab 산출)
 #   - R4 입력: regime + strategy_runtime + balance/holdings snapshot JSON
-#     (입력 생성 절차는 docs/observation/regime-daily-dryrun-routine.md 참조)
+#     (입력 생성기는 유실됨. docs/status.md 참조)
 #
 # 사용:
 #   bash scripts/run_daily_regime_dryrun.sh <DATE> <R3_INPUT_JSON> <R4_INPUT_JSON>
@@ -26,7 +26,7 @@ R4_INPUT="${3:?R4 input JSON 경로 필요}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 OUT_DIR="outputs/regime/${DATE}"          # private (gitignored)
-SUMMARY_MD="docs/observation/${DATE}-regime-dryrun-summary.md"  # public-safe
+SUMMARY_MD="outputs/regime/${DATE}/summary.md"  # public-safe
 PG="kiwoom-autotrade-postgres-1"
 
 psql_one() { docker exec "$PG" psql -U kiwoom -d kiwoom_trade -tAc "$1"; }
@@ -80,4 +80,4 @@ uv run python scripts/regime_summary_public.py \
 
 echo "완료: private=${OUT_DIR} (gitignored) / public summary=${SUMMARY_MD}"
 echo "  orders Δ${D_ORD} trade_logs Δ${D_TL} llm_decisions Δ${D_LLM} strategy_runtime_changed=${SR_CHANGED} idle=${IDLE}"
-echo "  → public summary 만 git add. outputs/regime/<DATE> 는 커밋하지 말 것."
+echo "  → outputs/regime/<DATE> 는 커밋하지 말 것."

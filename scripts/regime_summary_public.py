@@ -1,7 +1,7 @@
 """regime daily dry-run public-safe 요약 생성 (PR daily-routine).
 
 R3 regime report + R4 allocation dry-run 의 **private 산출물**(실계좌 금융정보 포함)
-에서 **공개 가능한 요약만** 추출한다. public repo(docs/observation)에 커밋해도
+에서 **공개 가능한 요약만** 추출한다. 공개 저장소에 커밋해도
 안전하도록 금융정보(현금/보유평가/종목별 평가액/notional/allowed_cash 등)는
 **일절 포함하지 않는다**.
 
@@ -119,7 +119,7 @@ def assert_no_financials(summary: dict[str, Any]) -> None:
 
 
 def to_markdown(summary: dict[str, Any]) -> str:
-    """public-safe 요약 → markdown (docs/observation 커밋용)."""
+    """public-safe 요약 → markdown."""
     r = summary["regime"]
     p = summary["proposals"]
     s = summary["safety"]

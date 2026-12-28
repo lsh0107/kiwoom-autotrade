@@ -28,53 +28,10 @@
     ],
     "defaultMode": "acceptEdits"
   },
-  "env": {
-    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
-  },
   "hooks": {
-    "SessionStart": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash -c 'SESSION_FILE=\".claude/memory/sessions/$(date +%Y-%m-%d).md\"; if [ -f \"$SESSION_FILE\" ]; then echo \"{\\\"message\\\": \\\"이전 세션 로그 존재: $SESSION_FILE - 이어서 작업하세요.\\\"}\"; else echo \"{\\\"message\\\": \\\"새 세션 시작. 작업 완료 시 메모리 저장을 잊지 마세요.\\\"}\"; fi'"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash -c 'echo \"{\\\"message\\\": \\\"[메모리 리마인더] 작업 완료 시 .claude/memory/sessions/$(date +%Y-%m-%d).md에 세션 로그를 저장하세요.\\\"}\";'"
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
-        "matcher": "Write|Edit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/security-scan.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/security-scan.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Read",
+        "matcher": "Write|Edit|NotebookEdit|Bash|Read",
         "hooks": [
           {
             "type": "command",
@@ -85,29 +42,11 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|Bash|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/activity-log.sh"
-          }
-        ]
-      },
-      {
         "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
             "command": "bash .claude/hooks/ruff-format.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/doc-tracker.sh"
           }
         ]
       }

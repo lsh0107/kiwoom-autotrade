@@ -1,13 +1,10 @@
 # PR E 설계 — regime 신호 + bias 재설계 + live_trader 실제 소비
 
 작성일: 2026-05-22 (개정 2026-05-26: 사용자 검토 피드백 7건 반영)
-상태: **설계 검토 단계 (코드 변경 전)**
+상태: **E1 완료, E2 미착수·금지** (2026-06-18 기준)
 선행 PR: PR A (evaluation) / PR G (market constraints) / PR F (sizing) / PR B (portfolio context) / PR C (investor flows) / PR D (sector signal) — 모두 머지 완료.
-선행 문서:
-- `docs/ai-hedge/PROPOSAL_QUALITY_ROADMAP.md` (전체 PR 로드맵)
-- `docs/ai-hedge/AI_HEDGE_FUND_INTEGRATION_HANDOFF.md` (수집/승인 큐 인계)
 
-이 문서는 **PR E 가 실제 거래 결정 경계를 처음 건드리는 PR** 이므로, 다음 작업자(human 또는 다른 Claude/Codex) 가 이 문서만 읽어도 컨텍스트가 완성되도록 작성한다.
+이 문서는 **PR E 가 실제 거래 결정 경계를 처음 건드리는 PR** 이므로, 다음 작업자 가 이 문서만 읽어도 컨텍스트가 완성되도록 작성한다.
 
 ---
 
@@ -15,7 +12,7 @@
 
 > AI hedge 가 만든 `boost_buy` / `review_sell` / `boost_sell` 결정을 `kiwoom-autotrade.live_trader` 가 **승인된 경우에 한해 실제로 소비**한다.
 
-지금까지 PR (A~D) 는 모두 "ai-hedge-fund-lab 내부에서 더 좋은 제안을 만든다" 였고, kiwoom 쪽 live_trader 는 사용자가 승인한 `block_buy` 만 후보 제외에 쓰고 다른 bias 는 무시했다 (`docs/ai-hedge/AI_HEDGE_FUND_INTEGRATION_HANDOFF.md` 의 주의사항 그대로). PR E 는 이 비대칭을 메운다.
+지금까지 PR (A~D) 는 모두 "ai-hedge-fund-lab 내부에서 더 좋은 제안을 만든다" 였고, kiwoom 쪽 live_trader 는 사용자가 승인한 `block_buy` 만 후보 제외에 쓰고 다른 bias 는 무시했다. PR E 는 이 비대칭을 메운다.
 
 ---
 
@@ -372,37 +369,10 @@ PR E2 는 머지 직후 곧바로 실소비가 되지 **않는다**. 다음 순�
 
 ## 12. 다음 액션
 
-1. 본 문서 사용자 최종 검토.
-2. **이 문서 자체를 docs PR 로 kiwoom-autotrade 에 머지** (코드 변경 0). 본 문서가 고정되기 전에는 PR E1 코드 진입 금지.
-3. §4 / §5 / §6 / §10.1 명시적 합의 확인.
-4. PR E1 (ai-hedge-fund-lab) 진행 — regime + bias 매핑 확장 + boost_sell export. lab 내부에서 끝.
-5. PR E1 머지 후 며칠 fixture/eval 관찰.
-6. PR E2 (kiwoom-autotrade) 진행 — feature flag OFF 로 머지.
-7. 모의투자에서 flag ON QA → 사용자 OK → 상시 ON.
-
----
-
-## 13. 다른 작업자 / 다른 Claude 가 처음 봐도 이해되는 컨텍스트
-
-이 작업이 어디서 어떻게 굴러가고 있는지 파악할 진입점:
-
-- **두 repo / 워크스페이스**
-  - `/Users/sanghyuklee/individual/stock/ai-hedge-fund-lab` — Korea AI hedge proposal lab. GitHub `lsh0107/ai-hedge-fund-lab` (private).
-  - `/Users/sanghyuklee/individual/stock/kiwoom-autotrade` — 실 트레이딩 엔진. GitHub `lsh0107/kiwoom-autotrade` (private).
-  - 두 repo 는 사이드 by 사이드. 부모 디렉토리는 git 아님 (의도).
-- **운영 인계**: `docs/ai-hedge/AI_HEDGE_FUND_INTEGRATION_HANDOFF.md` (kiwoom-autotrade) — 두 repo 가 어떻게 연결되는지.
-- **PR 로드맵**: `docs/ai-hedge/PROPOSAL_QUALITY_ROADMAP.md` (kiwoom-autotrade) — 전체 PR 분할 + 정책.
-- **머지 후 자동 재빌드**: `kiwoom-autotrade/scripts/post_merge_rebuild.sh` + `.claude/rules/post-merge-rebuild.md`.
-- **머지된 PR 현황 (2026-05-22 기준)**:
-  - kiwoom-autotrade: #461, #462, #463, #464, #465, #466, #467, #468, #469, #470, #471, #472, #473, #474, #475, #476, #477, #478, #479. main HEAD = `806f07f` (#479 머지 후).
-  - ai-hedge-fund-lab: #1 (PR G), #2 (PR F), #3 (PR B), #4 (PR C), #5 (PR D). main HEAD = `64ed345` (PR #5 머지 후).
-- **현재 진행**: PR E 설계 단계 — 이 문서.
-- **안전 경계 contract (절대 깨지 않는 것)**:
-  - AI hedge 가 broker order API 를 직접 호출하지 않는다.
-  - 사용자 승인 없는 결정은 실 주문화되지 않는다.
-  - 모의투자 기본. 실거래 전환은 별도 명시.
-  - 모든 PR 의 e2e QA 에 `orders count 불변` 확인 포함.
-  - **PR E2 는 feature flag (`AI_HEDGE_BIAS_CONSUMPTION_ENABLED`) 기본 OFF 로만 머지된다.**
+- PR E1은 `ai-hedge-fund-lab`에 병합 완료. PR E2는 미착수
+- E2 착수 조건: lab의 `docs/07_OBSERVATION_PIPELINE.md` §5 기준 충족과 사용자 승인
+- E2는 `AI_HEDGE_BIAS_CONSUMPTION_ENABLED=false` 상태로 병합한 뒤 모의투자에서만 확인
+- 최초 설계 이후 추가된 제약은 `.claude/rules/safety.md` 우선
 
 ---
 

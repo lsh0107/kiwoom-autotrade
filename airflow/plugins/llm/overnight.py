@@ -1,6 +1,6 @@
 """야간 분석 LLM — 해외지수 변동 분석 + 투자 결정 생성.
 
-설계: docs/design/design-010-llm-decision-integration.md
+설계: docs/decisions.md (ADR-010)
 
 생성하는 ``decisions`` 항목의 ``decision_type`` 은 live_trader 소비 스펙
 (``src/trading/llm_decision_loader.py::SUPPORTED_DECISION_TYPES``)을 따른다.

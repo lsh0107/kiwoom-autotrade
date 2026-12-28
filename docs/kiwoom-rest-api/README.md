@@ -42,8 +42,6 @@
 3. **성능 주의**: 1,000개+ 종목 동시 트래킹 시 시스템 리소스(CPU/메모리) 부족 가능
 4. **안전 마진 권장**: 실제 구현 시 95개 정도로 제한 설정 (100개 경계에서의 불안정 방지)
 
-> 상세 리서치: `.claude/memory/research-rate-limits-and-queues.md` 참조
-
 ## 공통 헤더
 
 모든 API 요청에 공통으로 사용되는 헤더:
@@ -118,6 +116,8 @@
 
 ## 카테고리별 문서
 
+링크가 없는 분류는 코드에서 쓰지 않아 상세 명세를 지움. 필요하면 키움 공식 문서나 git 이력 확인.
+
 ### [OAuth 인증](01-auth.md) (2개)
 
 - `au10001` 접근토큰 발급 — `POST /oauth2/token`
@@ -170,7 +170,7 @@
 - `kt50002` 금현물 정정주문 — `POST /api/dostk/ordr`
 - `kt50003` 금현물 취소주문 — `POST /api/dostk/ordr`
 
-### [신용주문](04-credit-order.md) (4개)
+### 신용주문 (4개)
 
 - `kt10006` 신용 매수주문 — `POST /api/dostk/crdordr`
 - `kt10007` 신용 매도주문 — `POST /api/dostk/crdordr`
@@ -205,7 +205,7 @@
 - `ka90010` 프로그램매매추이요청 일자별 — `POST /api/dostk/mrkcond`
 - `ka90013` 종목일별프로그램매매추이요청 — `POST /api/dostk/mrkcond`
 
-### [종목정보](06-stock-info.md) (31개)
+### 종목정보 (31개)
 
 - `ka00198` 실시간종목조회순위 — `POST /api/dostk/stkinfo`
 - `ka10001` 주식기본정보요청 — `POST /api/dostk/stkinfo`
@@ -239,7 +239,7 @@
 - `kt20016` 신용융자 가능종목요청 — `POST /api/dostk/stkinfo`
 - `kt20017` 신용융자 가능문의 — `POST /api/dostk/stkinfo`
 
-### [순위정보](07-ranking.md) (23개)
+### 순위정보 (23개)
 
 - `ka10020` 호가잔량상위요청 — `POST /api/dostk/rkinfo`
 - `ka10021` 호가잔량급증요청 — `POST /api/dostk/rkinfo`
@@ -289,7 +289,7 @@
 - `ka50091` 금현물당일틱차트조회요청 — `POST /api/dostk/chart`
 - `ka50092` 금현물당일분봉차트조회요청 — `POST /api/dostk/chart`
 
-### [업종](09-sector.md) (6개)
+### 업종 (6개)
 
 - `ka10010` 업종프로그램요청 — `POST /api/dostk/sect`
 - `ka10051` 업종별투자자순매수요청 — `POST /api/dostk/sect`
@@ -298,14 +298,14 @@
 - `ka20003` 전업종지수요청 — `POST /api/dostk/sect`
 - `ka20009` 업종현재가일별요청 — `POST /api/dostk/sect`
 
-### [기관/외국인](10-institution.md) (4개)
+### 기관/외국인 (4개)
 
 - `ka10008` 주식외국인종목별매매동향 — `POST /api/dostk/frgnistt`
 - `ka10009` 주식기관요청 — `POST /api/dostk/frgnistt`
 - `ka10131` 기관외국인연속매매현황요청 — `POST /api/dostk/frgnistt`
 - `ka52301` 금현물투자자현황 — `POST /api/dostk/frgnistt`
 
-### [ELW](11-elw.md) (11개)
+### ELW (11개)
 
 - `ka10048` ELW일별민감도지표요청 — `POST /api/dostk/elw`
 - `ka10050` ELW민감도지표요청 — `POST /api/dostk/elw`
@@ -319,7 +319,7 @@
 - `ka30011` ELW근접율요청 — `POST /api/dostk/elw`
 - `ka30012` ELW종목상세정보요청 — `POST /api/dostk/elw`
 
-### [ETF](12-etf.md) (9개)
+### ETF (9개)
 
 - `ka40001` ETF수익율요청 — `POST /api/dostk/etf`
 - `ka40002` ETF종목정보요청 — `POST /api/dostk/etf`
@@ -331,18 +331,18 @@
 - `ka40009` ETF시간대별체결요청 — `POST /api/dostk/etf`
 - `ka40010` ETF시간대별추이요청 — `POST /api/dostk/etf`
 
-### [대차거래](13-slb.md) (4개)
+### 대차거래 (4개)
 
 - `ka10068` 대차거래추이요청 — `POST /api/dostk/slb`
 - `ka10069` 대차거래상위10종목요청 — `POST /api/dostk/slb`
 - `ka20068` 대차거래추이요청(종목별) — `POST /api/dostk/slb`
 - `ka90012` 대차거래내역요청 — `POST /api/dostk/slb`
 
-### [공매도](14-short-sell.md) (1개)
+### 공매도 (1개)
 
 - `ka10014` 공매도추이요청 — `POST /api/dostk/shsa`
 
-### [테마](15-theme.md) (2개)
+### 테마 (2개)
 
 - `ka90001` 테마그룹별요청 — `POST /api/dostk/thme`
 - `ka90002` 테마구성종목요청 — `POST /api/dostk/thme`
