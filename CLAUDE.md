@@ -8,7 +8,7 @@
 
 - 2026-06-18에 멈춤. 모의투자만 검증, 실거래 전환 이력 없음
 - 재개 전 `docs/status.md`를 먼저 읽음
-- 활성 전략 설정의 기준은 DB `strategy_runtime`. 시드 기준 `cross_momentum`만 켜짐
+- 활성 전략 설정의 기준은 DB `strategy_runtime`. 시드 기준 `cross_momentum`만 켜짐. 백테스트 부진으로 교체 필요
 - AI 제안 소비(PR E2)는 미착수이며 금지
 
 ## 구조

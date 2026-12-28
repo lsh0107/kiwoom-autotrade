@@ -46,7 +46,7 @@ cd frontend && npx vitest run
 
 | 전략 | 상태 |
 |---|---|
-| `cross_momentum` | 모의 관찰 전. 운영 설정은 백테스트 미검증 |
+| `cross_momentum` | 운영 설정 백테스트 부진. 교체 필요 |
 | `short_swing` | 구현됨. 모의 주문·체결 미검증 |
 | `multi_regime` | 폐기. 활성화 금지 |
 

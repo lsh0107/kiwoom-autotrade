@@ -2,6 +2,10 @@
 
 기준: 2026-06-18에 멈춘 코드. 재개 시 실제 DB와 키움 모의계좌를 다시 확인
 
+## 가장 먼저 정할 것
+
+**전략 교체.** `cross_momentum` 운영 설정은 2026-12-28 백테스트에서 시장보다 크게 부진. 이 전략으로 모의 관찰과 실거래를 진행하지 않음. 수치는 `decisions.md` 참고
+
 ## 멈춘 지점
 
 | 영역 | 상태 |
@@ -20,7 +24,7 @@
 3. `scripts/preflight_data_freshness.py`로 일봉 최신성 확인. 2026-06-17 이후 일봉 보충
 4. 아래 알려진 결함 중 주문 안전 항목 수정
 5. `short_swing` 후보 생성과 모의 주문 전 과정 확인
-6. `cross_momentum` 모의 관찰 시작일 결정
+6. 백테스트를 통과한 전략으로 모의 관찰 시작일 결정
 
 4번이 끝나기 전에는 `short_swing`과 `multi_regime`을 상시 활성화하지 않음
 
@@ -30,6 +34,7 @@
 
 | 결함 | 위치 |
 |---|---|
+| 종목당 목표 금액을 전체 자산이 아닌 남은 현금으로 계산. 보유 비중이 클수록 목표가 작아져 필요한 종목을 줄이거나 못 삼 | `src/trading/cross_momentum_rebalance.py`의 `compute_rebalance_orders` |
 | DB 세션이나 사용자 확인에 실패하면 리스크 게이트 없이 주문 진행 | `src/trading/cross_momentum_rebalance.py` |
 | `strategy_runtime`의 주문 한도를 쓰지 않고 5천만 원·200건으로 고정 | `src/trading/handlers/cross_momentum_handler.py`, `cross_momentum_rebalance.py` |
 | 고점 대비 손실·쿨다운 검사가 현재 전략 실행 경로에 없음 | `scripts/live_trader.py`의 orchestrator 분기 |
