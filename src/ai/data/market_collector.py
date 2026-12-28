@@ -50,20 +50,22 @@ async def get_daily_prices(
         return cached  # type: ignore[no-any-return]
 
     try:
-        raw = await client.get_daily_price(symbol)
-        prices = []
-        for item in raw[:days]:
-            prices.append(
-                DailyPrice(
-                    date=item.get("stck_bsop_date", ""),
-                    open=int(item.get("stck_oprc", 0)),
-                    high=int(item.get("stck_hgpr", 0)),
-                    low=int(item.get("stck_lwpr", 0)),
-                    close=int(item.get("stck_clpr", 0)),
-                    volume=int(item.get("acml_vol", 0)),
-                    change_pct=float(item.get("prdy_ctrt", 0)),
-                )
+        # 최신순. 등락률 계산에 하루 더 필요
+        bars = (await client.get_daily_chart(symbol))[: days + 1]
+        if any(bar.close <= 0 for bar in bars):
+            raise ValueError("종가가 없는 일봉")
+        prices = [
+            DailyPrice(
+                date=bar.date,
+                open=bar.open,
+                high=bar.high,
+                low=bar.low,
+                close=bar.close,
+                volume=bar.volume,
+                change_pct=round((bar.close / prev.close - 1) * 100, 2),
             )
+            for bar, prev in zip(bars, bars[1:], strict=False)
+        ]
         _quote_cache.set(cache_key, prices, ttl=300)
         return prices
     except Exception:
