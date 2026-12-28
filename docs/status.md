@@ -17,7 +17,19 @@
 | AI 제안 소비 (PR E2) | 미착수. 금지 |
 | 국면 점검 | 읽기 전용 스크립트는 있음. 입력 생성기는 커밋되지 않아 유실 |
 
-## 재개 순서
+## 모의투자 주문 경로
+
+- `scripts/rebalance.py` + `src/rebalance/` 사용. 목표 비중 파일을 받아 매도 → 체결 확인 → 매수 → 결과 대조 순으로 1회 실행
+- 모의투자 서버 고정, `--execute` 없으면 계획만 출력. DB·Airflow 불필요
+- 정지: `outputs/rebalance/STOP` 파일 생성. 주문 직전마다 확인
+- 주문 접수 여부가 불확실하면 재전송 없이 중단. 미체결이 남아 있으면 시작하지 않음
+- `scripts/live_trader.py`는 아래 결함이 남아 있어 사용하지 않음
+- 미확인: 장중 실제 모의 주문의 접수·체결·취소
+- 전략 미정. 시험을 통과한 전략이 목표 비중 파일을 만드는 부분은 미구현
+
+## `live_trader` 재개 순서
+
+기존 프로그램을 다시 쓸 때만 해당
 
 1. Airflow 3.x 전환: `docker-compose.yml`의 `airflow webserver`, `airflow users create`, 상태 확인 경로, 실행기의 API 주소
 2. `daily_candle_collection`의 수집일을 현재 시각 대신 실행 기준일로 변경
