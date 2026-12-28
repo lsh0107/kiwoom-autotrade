@@ -232,9 +232,9 @@ class TestComputeNextRebalanceKst:
         """monthly + 오늘이 마지막 영업일 → 오늘."""
         from src.api.v1.strategy import _compute_next_rebalance_kst
 
-        # 2026-12-31 = 목요일 (마지막 영업일)
-        result = _compute_next_rebalance_kst(date(2026, 12, 31), freq="monthly")
-        assert result == "2026-12-31T14:55:00+09:00"
+        # 2026-12-30 = 수요일 (12-31은 연말 휴장)
+        result = _compute_next_rebalance_kst(date(2026, 12, 30), freq="monthly")
+        assert result == "2026-12-30T14:55:00+09:00"
 
     def test_weekly_wednesday_returns_this_friday(self) -> None:
         """weekly + 수요일 → 이번 주 금요일."""

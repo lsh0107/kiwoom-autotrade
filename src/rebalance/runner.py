@@ -14,7 +14,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from src.rebalance.kiwoom_mock import OpenOrder, OrderRejectedError, OrderUnknownError, Quote
+from src.rebalance.kiwoom_mock import (
+    KiwoomError,
+    OpenOrder,
+    OrderRejectedError,
+    OrderUnknownError,
+    Quote,
+)
 from src.rebalance.plan import Limits, Order, Plan, Snapshot, buy_limit_price, make_plan
 
 _MAX_REJECTS = 3
@@ -84,14 +90,17 @@ class Runner:
         first, _ = self.plan(weights)
         self._log("start", sells=len(first.sells), buys=len(first.buys))
 
+        expected = self._quantities()
         for order in first.sells:
-            self._send(order, partial(self._broker.sell_market, order.symbol, order.quantity))
+            if self._send(order, partial(self._broker.sell_market, order.symbol, order.quantity)):
+                expected[order.symbol] -= order.quantity
         if first.sells:
-            self._settle()
+            self._settle(expected)
 
         # 매도 체결 후 실제 현금으로 다시 계산. 두 번째 계획의 매도는 실행하지 않음
         second, quotes = self.plan(weights)
         cash = self._broker.snapshot().cash
+        expected = self._quantities()
         for order in second.buys:
             quote = quotes[order.symbol]
             price = buy_limit_price(quote.price, quote.upper_limit)
@@ -103,9 +112,13 @@ class Runner:
             sized = Order(order.symbol, "buy", quantity, price)
             if self._send(sized, partial(self._broker.buy_limit, order.symbol, quantity, price)):
                 cash -= quantity * price
+                expected[order.symbol] = expected.get(order.symbol, 0) + quantity
         if second.buys:
-            self._settle()
+            self._settle(expected)
         return self._reconcile(weights)
+
+    def _quantities(self) -> dict[str, int]:
+        return {s: p.quantity for s, p in self._broker.snapshot().positions.items()}
 
     def _send(self, order: Order, call: Callable[[], str]) -> bool:
         self._check_stop()
@@ -125,13 +138,26 @@ class Runner:
         self._log("accepted", **info, order_no=order_no)
         return True
 
-    def _settle(self) -> None:
-        """미체결이 없어질 때까지 대기. 시간이 지나면 잔량을 취소하고 확인."""
+    def _settle(self, expected: dict[str, int]) -> None:
+        """체결 확인. 미체결이 없고 잔고 수량까지 맞아야 통과. 늦으면 잔량 취소."""
+        try:
+            self._wait_filled(expected)
+        except KiwoomError as exc:
+            self._log("settle_failed", reason=str(exc))
+            raise StoppedError(f"체결 확인 실패, 미체결이 남아 있을 수 있음: {exc}") from exc
+
+    def _wait_filled(self, expected: dict[str, int]) -> None:
+        orders: list[OpenOrder] = []
         for _ in range(self._fill_checks):
-            if not self._broker.open_orders():
-                return
-            self._sleep(2.0)
-        for order in self._broker.open_orders():
+            self._sleep(2.0)  # 접수 직후에는 미체결 조회에 아직 안 보일 수 있음
+            orders = self._broker.open_orders()
+            if not orders:
+                actual = self._quantities()
+                if all(actual.get(s, 0) == q for s, q in expected.items()):
+                    return
+        if not orders:
+            raise StoppedError("미체결은 없으나 잔고가 주문 결과와 달라 중단")
+        for order in orders:
             try:
                 self._broker.cancel(order)
                 self._log("cancelled", symbol=order.symbol, qty=order.remaining)

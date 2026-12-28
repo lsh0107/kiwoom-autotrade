@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+
+from scripts.rebalance import load_targets, market_is_open
 
 from src.rebalance.kiwoom_mock import (
     MOCK_HOST,
@@ -28,6 +32,7 @@ from src.rebalance.plan import (
 )
 from src.rebalance.runner import Runner, StoppedError
 
+KST = ZoneInfo("Asia/Seoul")
 LIMITS = Limits(capital=10_000_000, max_buy_amount=6_000_000, cash_buffer=0.0)
 
 
@@ -212,6 +217,59 @@ def test_buys_never_exceed_cash(tmp_path: Path) -> None:
     make_runner(broker, tmp_path).execute({"A": 0.5, "B": 0.5})
     assert broker.cash >= 0
     assert "buy_reduced" in events(tmp_path)
+
+
+def test_late_balance_is_not_treated_as_filled(tmp_path: Path) -> None:
+    """미체결 조회가 비어 있어도 잔고가 그대로면 다음 단계로 가지 않음."""
+    broker = FakeBroker(1_000_000, {"OLD": 90}, {"OLD": 100_000, "A": 10_000})
+    broker.fill = False
+    broker.open_orders = list  # type: ignore[method-assign]
+    with pytest.raises(StoppedError):
+        make_runner(broker, tmp_path).execute({"A": 0.5})
+    assert [c[0] for c in broker.calls] == ["sell"]
+
+
+def test_read_failure_while_waiting_reports_possible_open_orders(tmp_path: Path) -> None:
+    broker = FakeBroker(10_000_000, {}, {"A": 10_000})
+    seen: list[int] = []
+
+    def flaky() -> list[OpenOrder]:
+        seen.append(1)
+        if len(seen) > 1:
+            raise KiwoomError("조회 실패")
+        return []
+
+    broker.open_orders = flaky  # type: ignore[method-assign]
+    with pytest.raises(StoppedError, match="미체결"):
+        make_runner(broker, tmp_path).execute({"A": 0.5})
+
+
+@pytest.mark.parametrize("limits", [Limits(0, 1), Limits(-1, 1), Limits(1, 0)])
+def test_zero_limits_never_liquidate(limits: Limits) -> None:
+    snap = Snapshot(0, {"A": Position(100, 100, 1_000)})
+    with pytest.raises(PlanError):
+        make_plan(snap, {"A": 1.0}, {"A": 1_000}, limits)
+
+
+# ── 실행 조건 ──
+
+
+def test_market_open_uses_real_trading_days() -> None:
+    days = [("20261230", 100), ("20261229", 100)]
+    assert market_is_open(days, datetime(2026, 12, 30, 10, 0, tzinfo=KST))
+    assert not market_is_open(days, datetime(2026, 12, 30, 15, 20, tzinfo=KST))
+    assert not market_is_open(days, datetime(2026, 12, 31, 10, 0, tzinfo=KST))  # 연말 휴장
+    assert not market_is_open(
+        [("20270104", 0)], datetime(2027, 1, 4, 9, 10, tzinfo=KST)
+    )  # 10시 개장
+
+
+def test_targets_must_be_recent(tmp_path: Path) -> None:
+    path = tmp_path / "t.json"
+    path.write_text('{"as_of": "2026-12-30", "weights": {"005930": 0.1}}')
+    assert load_targets(path, [("20270104", 1), ("20261230", 1)]) == {"005930": 0.1}
+    with pytest.raises(PlanError):
+        load_targets(path, [("20270105", 1), ("20270104", 1)])
 
 
 # ── 키움 클라이언트 ──

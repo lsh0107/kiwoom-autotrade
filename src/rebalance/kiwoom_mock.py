@@ -21,6 +21,7 @@ MOCK_HOST = "https://mockapi.kiwoom.com"
 _ACCOUNT = "/api/dostk/acnt"
 _ORDER = "/api/dostk/ordr"
 _MARKET = "/api/dostk/mrkcond"
+_CHART = "/api/dostk/chart"
 _INTERVAL = {"kt00001": 1.1, "kt00018": 1.1}
 _DEFAULT_INTERVAL = 0.4
 _RATE_LIMIT_CODES = ("1700", "1701", "1702")
@@ -198,11 +199,25 @@ class MockKiwoom:
         rows = self._read_list(
             _ACCOUNT, "ka10075", {"all_stk_tp": "0", "trde_tp": "0", "stex_tp": "0"}, "oso"
         )
-        return [
-            OpenOrder(str(r["ord_no"]), _symbol(r.get("stk_cd")), _int(r, "oso_qty"))
-            for r in rows
-            if _int(r, "oso_qty") > 0
-        ]
+        orders: list[OpenOrder] = []
+        for row in rows:
+            remaining, order_no = _int(row, "oso_qty"), str(row.get("ord_no") or "").strip()
+            if remaining <= 0:
+                continue
+            if not order_no:
+                raise KiwoomError("미체결 주문번호 없음")
+            orders.append(OpenOrder(order_no, _symbol(row.get("stk_cd")), remaining))
+        return orders
+
+    def trading_days(self, today: str) -> list[tuple[str, int]]:
+        """KODEX200의 최근 거래일과 거래량 (ka10081). 최신순. 휴장일 달력 대신 사용."""
+        data, _ = self._read(
+            _CHART, "ka10081", {"stk_cd": "069500", "base_dt": today, "upd_stkpc_tp": "1"}
+        )
+        rows = data.get("stk_dt_pole_chart_qry")
+        if not isinstance(rows, list) or len(rows) < 2:
+            raise KiwoomError("거래일 조회 결과 없음")
+        return [(str(r.get("dt")), _int(r, "trde_qty")) for r in rows[:5]]
 
     def _send(self, api_id: str, body: dict[str, str]) -> str:
         try:

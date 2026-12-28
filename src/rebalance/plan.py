@@ -95,6 +95,8 @@ def make_plan(
     Raises:
         PlanError: 비중·가격 누락, 한도 초과. 일부만 주문하지 않고 전체 중단.
     """
+    if limits.capital <= 0 or limits.max_buy_amount <= 0:
+        raise PlanError("투자 한도와 매수 1건 한도는 0보다 커야 함")
     if not weights:
         raise PlanError("목표 비중이 비어 있음")
     if any(w <= 0 for w in weights.values()) or sum(weights.values()) > 1.0 + 1e-9:
