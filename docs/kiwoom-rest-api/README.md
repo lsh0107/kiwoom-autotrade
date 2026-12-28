@@ -18,7 +18,7 @@ uv run python scripts/kiwoom_spec.py check         # 코드가 쓰는 항목이 
 | 항목 | 값 |
 |---|---|
 | 실거래 | `https://api.kiwoom.com` |
-| 모의투자 | `https://mockapi.kiwoom.com` (KRX만 지원) |
+| 모의투자 | `https://mockapi.kiwoom.com`. 국내(KRX)와 미국은 모의 계좌·앱 키가 따로임 (`KIWOOM_MOCK_*`, `KIWOOM_MOCK_US_*`) |
 | WebSocket | 같은 호스트의 `:10000/api/dostk/websocket` |
 | 방식 | 모두 POST. 헤더 `api-id`, `authorization: Bearer <토큰>` |
 | 다음 페이지 | 응답 헤더 `cont-yn: Y`이면 `cont-yn`과 `next-key`를 요청 헤더에 넣어 재요청 |
