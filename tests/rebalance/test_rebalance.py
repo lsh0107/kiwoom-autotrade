@@ -12,7 +12,6 @@ import httpx
 import pytest
 
 from scripts.rebalance import load_targets, market_is_open
-
 from src.rebalance.kiwoom_mock import (
     MOCK_HOST,
     KiwoomError,
