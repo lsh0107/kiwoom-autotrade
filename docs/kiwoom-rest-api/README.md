@@ -45,6 +45,9 @@ uv run python scripts/kiwoom_spec.py check         # 코드가 쓰는 항목이 
 - 잔고의 종목코드는 `A005930`처럼 앞에 `A`가 붙을 수 있음
 - 매매구분 명세값은 보통 `0`, 시장가 `3`. `src/broker`는 `00`·`03`을 보내며 2026-06-05 모의 매도는 접수 확인
 - `src/broker`의 `get_balance`는 첫 페이지만 읽음. 보유 종목이 많으면 누락 가능. `src/rebalance`는 모든 페이지 조회
+- 미국 잔고(`ust21070`): `stex_tp`만 넣으면 종목코드 누락 오류. 전체를 조회한 뒤 `stex_nm`(나스닥·뉴욕)으로 구분. 보유 수량은 `poss_qty`
+- 미국 종목코드: 클래스 구분은 소문자(버크셔 B = `BRKb`), SPY 거래소는 NY. 모의에서 매매가 안 되는 종목 있음(`BRKb`, RC4007)
+- 모의 서버는 가끔 HTTP 200에 `[2000](1:Timeover response)`를 반환. 주문에서 받으면 접수 여부를 알 수 없으므로 재전송 금지
 - 상장폐지 종목의 과거 일봉은 `ka10081`로 받을 수 없음
 
 `live-test-results.json`: 2026-03-09 모의 서버 시험 결과. `scripts/test_kiwoom_live.py`가 덮어씀
