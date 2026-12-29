@@ -3,7 +3,7 @@
 - 접속 주소는 모의투자 서버로 고정. 실거래 주소를 받는 인자 없음
 - 숫자가 비어 있거나 깨지면 0으로 바꾸지 않고 예외 발생
 - 조회만 재시도. 주문은 재전송하지 않음
-- 호출 간격은 키움 홈페이지 API 가이드의 API별 한도 기준 (2026-12-28 확인)
+- 모의 서버는 명세의 한도와 달리 API별 초당 1회 (2026-12-29 주문 거절 응답의 "유량=1"로 확인)
 """
 
 from __future__ import annotations
@@ -23,8 +23,7 @@ _ACCOUNT = "/api/dostk/acnt"
 _ORDER = "/api/dostk/ordr"
 _MARKET = "/api/dostk/mrkcond"
 _CHART = "/api/dostk/chart"
-_INTERVAL = {"kt00001": 1.1, "kt00018": 1.1}
-_DEFAULT_INTERVAL = 0.4
+_INTERVAL = 1.2
 _RATE_LIMIT_CODES = ("1700", "1701", "1702")
 _SERVER_TIMEOUT = "Timeover"  # HTTP 200, 오류코드 2000으로 옴 (2026-12-28 확인)
 # 접수되지 않았음이 확실한 응답: 원장 거절(RC4007 등), 입력·한도 오류(1xxx), 인증 오류(8xxx)
@@ -119,10 +118,9 @@ class MockKiwoom:
         self._token = token
 
     def _throttle(self, api_id: str) -> None:
-        wait = _INTERVAL.get(api_id, _DEFAULT_INTERVAL)
         passed = time.monotonic() - self._last.get(api_id, 0.0)
-        if passed < wait:
-            self._sleep(wait - passed)
+        if passed < _INTERVAL:
+            self._sleep(_INTERVAL - passed)
         self._last[api_id] = time.monotonic()
 
     def _post(

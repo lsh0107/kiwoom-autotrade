@@ -363,3 +363,13 @@ def test_order_responses() -> None:
     broken = client(lambda _: httpx.Response(200, json={"return_code": 0}))
     with pytest.raises(OrderUnknownError):
         broken.sell_market("005930", 1)
+
+
+def test_consecutive_orders_wait_for_mock_rate_limit() -> None:
+    """모의 서버는 API별 초당 1회만 허용."""
+    waits: list[float] = []
+    ok = httpx.MockTransport(lambda _: httpx.Response(200, json={"return_code": 0, "ord_no": "1"}))
+    c = MockKiwoom("k", "s", transport=ok, sleep=waits.append)
+    c.buy_limit("005930", 1, 100)
+    c.buy_limit("000660", 1, 100)
+    assert waits[-1] > 1.0
