@@ -35,7 +35,6 @@
 |---|---|
 | `docs/status.md` | 멈춘 지점, 알려진 결함, 재개 순서, 실거래 전환 조건 |
 | `docs/decisions.md` | 유효한 결정, 폐기한 전략과 수치, 사고 교훈 |
-| `docs/ai-hedge/PR_E_DESIGN.md` | AI 제안 소비 설계. 착수 전 필독 |
 | `docs/kiwoom-rest-api/` | 키움 공식 명세 보는 법, 호출 한도, 주의할 점 |
 
 ## 문서 관리
