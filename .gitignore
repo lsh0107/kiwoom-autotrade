@@ -43,7 +43,6 @@ htmlcov/
 
 # 로컬 설정
 .claude/settings.local.json
-.claude/memory/activity/
 
 # Node.js / 프론트엔드
 node_modules/
@@ -97,5 +96,5 @@ airflow/airflow.db
 .python-version
 
 # regime daily dry-run 산출물 — 실계좌 금융정보 포함 → 커밋 금지 (public repo).
-# public-safe 요약만 docs/observation/*-regime-dryrun-summary.md 로 커밋한다.
 /outputs/regime/
+/outputs/rebalance/

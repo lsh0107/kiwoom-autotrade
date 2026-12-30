@@ -729,6 +729,8 @@ class KiwoomClient:
         Returns:
             list[dict]: 일봉 데이터 리스트
         """
+        from src.utils.time import now_kst
+
         stk_cd = to_kiwoom_symbol(symbol, DEFAULT_EXCHANGE)
 
         data = await self._request(
@@ -736,7 +738,7 @@ class KiwoomClient:
             API_IDS["daily_price"],
             json_body={
                 "stk_cd": stk_cd,
-                "qry_dt": "",
+                "qry_dt": now_kst().strftime("%Y%m%d"),
                 "indc_tp": "0",
             },
         )

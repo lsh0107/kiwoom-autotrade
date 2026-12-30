@@ -1,6 +1,6 @@
 """LLM 승인 결정 로더 — llm_decisions 테이블 → live_trader 브릿지.
 
-설계: docs/design/design-010-llm-decision-integration.md
+설계: docs/decisions.md (ADR-010)
 
 승인된(``status='approved'``) LLM 결정을 DB에서 읽어 live_trader가
 소비할 수 있는 형태로 변환한다.
@@ -56,7 +56,7 @@ def apply_universe_decisions(
 ) -> list[str]:
     """universe_adjust / symbol_bias 승인 결정을 symbols 리스트에 적용한다.
 
-    설계: docs/design/design-010-llm-decision-integration.md §3.
+    설계: docs/decisions.md (ADR-010).
 
     적용 규칙 (사용자 의도 보존):
         - ``universe_adjust.exclude`` 에 포함된 종목은 symbols에서 제거된다.
@@ -147,7 +147,7 @@ def extract_strategy_param_hints(
 ) -> dict[str, float | int]:
     """approved strategy_param_hint 결정에서 whitelist 파라미터를 추출한다.
 
-    설계: docs/design/design-010-llm-decision-integration.md §3 / PR 3.
+    설계: docs/decisions.md (ADR-010).
 
     추출 규칙:
         - ``decisions["strategy_param_hint"]`` 리스트를 순회한다.
@@ -268,7 +268,7 @@ def apply_llm_param_hints(
 ) -> dict[str, Any]:
     """DB strategy_config 에 없는 키만 LLM 힌트로 채워 넣는다.
 
-    설계: docs/design/design-010-llm-decision-integration.md §4 (사용자 우선).
+    설계: docs/decisions.md (ADR-010).
 
     우선순위:
         1. DB(``db_config``)에 이미 있는 키 → 그대로 유지 (사용자 설정 우선)
