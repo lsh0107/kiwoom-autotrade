@@ -138,4 +138,4 @@ fi
 
 # ── 6. 결과 보고 ──────────────────────────────────────────────────────────────
 echo "[6/6] 완료. 로그: $LOG_FILE"
-echo "  → docs/observation/${TODAY_KST}-short-swing-mock-result.md 에 결과 정리 필요 (PR C)"
+echo "  → 결과는 docs/status.md 에 반영"

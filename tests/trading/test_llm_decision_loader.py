@@ -1,6 +1,6 @@
 """llm_decision_loader 단위 테스트.
 
-설계: docs/design/design-010-llm-decision-integration.md (§11)
+설계: docs/decisions.md (ADR-010)
 
 검증 항목:
     - database_url 없음 → 빈 결과
