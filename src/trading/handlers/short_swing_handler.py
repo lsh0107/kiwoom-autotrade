@@ -37,23 +37,25 @@ async def handle(
     client: BrokerClient,
     holdings_map: dict[str, Holding],  # noqa: ARG001
     available_cash: int,  # noqa: ARG001
-    allowed_budget: int,  # noqa: ARG001
-    max_order_amount: int,  # noqa: ARG001
-    today: date,  # noqa: ARG001
+    allowed_budget: int,
+    max_order_amount: int,
+    today: date,
     current_hhmm: str,
 ) -> dict[str, Any]:
     """Orchestrator 가 호출하는 short_swing handler.
 
     기존 4개 함수를 시간대에 따라 호출한다.
     design-025 5/N: ACTIVE_STRATEGY env 의존 제거. 내부 가드가 DB 기반.
+    PR 2a: orchestrator 가 계산한 ``allowed_budget`` / ``max_order_amount`` 를
+    entry sizing 에 주입해 strategy_runtime 예산 격리가 실제 작동하게 한다.
 
     Args:
         db: 비동기 DB 세션.
         client: 브로커 클라이언트.
         holdings_map: 보유종목 (미사용, 기존 함수가 직접 조회).
-        available_cash: 계좌 전체 가용 현금 (미사용).
-        allowed_budget: 이 전략에 할당된 현금 (미사용, 기존 함수가 params로 제어).
-        max_order_amount: 1회 최대 주문 금액 (미사용).
+        available_cash: 계좌 전체 가용 현금 (미사용 — sizing 은 allowed_budget 기준).
+        allowed_budget: 이 전략에 할당된 가용 현금 (entry sizing 상한).
+        max_order_amount: 1회 최대 주문 금액 (entry 1회 주문 상한).
         today: 오늘 날짜 (미사용).
         current_hhmm: 현재 시각 HHMM.
 
@@ -71,7 +73,14 @@ async def handle(
 
     # entry — 09:20~13:00
     if _ENTRY_START <= current_hhmm <= _ENTRY_END:
-        result["entry"] = await _run_entry(db, client, user_id)
+        result["entry"] = await _run_entry(
+            db,
+            client,
+            user_id,
+            allowed_budget=allowed_budget,
+            max_order_amount=max_order_amount,
+            today=today,
+        )
     else:
         result["entry"] = None
 
@@ -109,12 +118,45 @@ async def _run_reconcile(db: AsyncSession, client: BrokerClient, user_id: object
         return {"error": str(exc)}
 
 
-async def _run_entry(db: AsyncSession, client: BrokerClient, user_id: object) -> dict[str, Any]:
-    """진입 체크."""
+async def _run_entry(
+    db: AsyncSession,
+    client: BrokerClient,
+    user_id: object,
+    *,
+    allowed_budget: int,
+    max_order_amount: int,
+    today: date,
+) -> dict[str, Any]:
+    """진입 체크. allowed_budget / max_order_amount 를 sizing 으로 전달 (PR 2a).
+
+    PR B: regime overlay 를 outputs/regime/<today>/regime_report.json 에서
+    로드해 run_entry_check 에 전달. risk_off → 신규 진입 차단, bull_overheat →
+    max_new_entries=1 등. 파일 없거나 파싱 실패면 미적용 (안전 기본값).
+    """
     try:
         from src.trading.short_swing import run_entry_check
+        from src.trading.short_swing_regime import (
+            load_current_regime,
+            regime_overlay_decision,
+        )
 
-        r = await run_entry_check(db, client, user_id=user_id)
+        regime_overlay = regime_overlay_decision(load_current_regime(today))
+        log.info(
+            "regime overlay: regime=%s allow=%s override=%s reason=%s",
+            regime_overlay.regime,
+            regime_overlay.allow_new_entry,
+            regime_overlay.max_new_entries_override,
+            regime_overlay.reason,
+        )
+
+        r = await run_entry_check(
+            db,
+            client,
+            user_id=user_id,
+            allowed_budget=allowed_budget,
+            max_order_amount=max_order_amount,
+            regime_overlay=regime_overlay,
+        )
         log.info(
             "entry: checked=%d, ordered=%d, skipped=%d, errors=%d",
             r.checked,

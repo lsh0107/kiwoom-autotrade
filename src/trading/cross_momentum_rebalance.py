@@ -321,6 +321,7 @@ class CrossMomentumRebalanceAdapter:
         """
         from src.broker.schemas import DailyPrice
         from src.strategy.cross_momentum_universe import get_universe
+        from src.utils.krx_calendar import latest_completed_business_day
 
         # 데이터 수집 기간: 12개월 formation + 1개월 skip + 여유 2개월
         history_months = self.params.formation_months + self.params.skip_months + 2
@@ -335,6 +336,11 @@ class CrossMomentumRebalanceAdapter:
             self.params.formation_months + self.params.skip_months
         ) * _TRADING_DAYS_PER_MONTH
 
+        # stale guard (PR A + PR A2): 검증 시점 기준 마지막으로 완성된 일봉 날짜.
+        # 장중 호출 (예: 14:55 weekly trigger) 시에는 직전 영업일이 cutoff — 오늘 일봉이
+        # 아직 채워지지 않은 상태를 stale 로 오판하지 않게 한다. 장 후 호출 시에는 today.
+        require_fresh_through = latest_completed_business_day(today)
+
         universe = get_universe()
         universe_data: dict[str, list[DailyPrice]] = {}
 
@@ -344,6 +350,7 @@ class CrossMomentumRebalanceAdapter:
                 symbol,
                 lookback_days=lookback_days,
                 kiwoom_client=None,
+                require_fresh_through=require_fresh_through,
             )
             if len(db_bars) >= min_required_bars:
                 universe_data[symbol] = db_bars

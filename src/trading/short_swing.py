@@ -27,6 +27,7 @@ from src.utils.time import KST
 
 if TYPE_CHECKING:
     from src.broker.base import BrokerClient
+    from src.trading.short_swing_regime import RegimeOverlay as ShortSwingRegimeOverlay
 
 logger = structlog.get_logger("trading.short_swing")
 
@@ -248,6 +249,9 @@ async def run_entry_check(
     user_id: object,
     now: datetime | None = None,
     dry_run: bool = False,
+    allowed_budget: int | None = None,
+    max_order_amount: int | None = None,
+    regime_overlay: ShortSwingRegimeOverlay | None = None,
 ) -> EntryResult:
     """Short swing 장중 진입 체크 — 후보 순회 → 조건 판정 → 지정가 매수.
 
@@ -257,10 +261,38 @@ async def run_entry_check(
         user_id: 트레이더 UUID.
         now: 현재 시각 주입 (테스트용). None이면 실제 KST.
         dry_run: True이면 주문 생성/브로커 호출 skip, would_order 반환.
+        allowed_budget: 이 전략에 할당된 가용 현금 (strategy_runtime 예산, PR 2a).
+            sizing 은 ``min(계좌 가용현금, allowed_budget)`` 기준으로 한다.
+            ``None`` 이면 레거시 동작 (전체 가용현금 사용 — orchestrator 외 직접
+            호출/테스트 호환용). orchestrator 경로는 항상 실수치를 전달한다.
+            ``0`` 이하이면 신규 진입을 차단한다 (reason="insufficient_budget").
+        max_order_amount: 1회 최대 주문 금액 (strategy_runtime, PR 2a).
+            ``None`` 이면 미적용.
+        regime_overlay: 한국장 regime overlay (PR B). ``None`` 이면 regime 미적용
+            (기존 동작). 설정 시 ``allow_new_entry=False`` 면 신규 진입 전체 차단,
+            ``max_new_entries_override`` 가 있으면 ``params.max_daily_new_positions``
+            상한을 그 값으로 낮춘다.
 
     Returns:
         EntryResult: 체크/주문/스킵/에러 요약.
+
+    Raises:
+        RuntimeError: ``is_mock_trading=False`` (실거래 모드) 인 경우. short_swing
+            은 mock-only 전략으로 명시 — strategy 레이어에서 실거래 가동을 차단한다.
     """
+    # ── mock-only assert (PR B) ────────────────────────────────────────────────
+    # short_swing 은 본 관찰 단계에서 모의투자 한정. settings.is_mock_trading=False
+    # 면 broker 레이어 분기 전에 strategy 레이어에서 hard fail.
+    from src.config.settings import get_settings
+
+    if not get_settings().is_mock_trading:
+        msg = (
+            "short_swing 은 mock-only 전략이다. is_mock_trading=False 상태에서 "
+            "run_entry_check 진입을 차단한다 (PR B mock-only guard)."
+        )
+        await logger.aerror(msg)
+        raise RuntimeError(msg)
+
     result = EntryResult()
 
     if now is None:
@@ -335,15 +367,66 @@ async def run_entry_check(
         result.skipped.append({"reason": "max_daily_new_positions_reached"})
         return result
 
-    # 8) 가용 현금
+    # 7b) regime overlay (PR B). overlay None 이면 regime 미적용 (기존 동작).
+    # allow_new_entry=False → 신규 진입 전체 차단. max_new_entries_override 가
+    # 있으면 max_daily_new_positions 의 effective 상한을 그 값으로 낮춤.
+    effective_max_daily_new = params.max_daily_new_positions
+    if regime_overlay is not None:
+        if not regime_overlay.allow_new_entry:
+            await logger.ainfo(
+                "SKIP: regime block",
+                regime=regime_overlay.regime,
+                reason=regime_overlay.reason,
+            )
+            result.skipped.append(
+                {"reason": regime_overlay.reason, "regime": regime_overlay.regime},
+            )
+            return result
+        if regime_overlay.max_new_entries_override is not None:
+            effective_max_daily_new = min(
+                effective_max_daily_new,
+                regime_overlay.max_new_entries_override,
+            )
+            if today_new >= effective_max_daily_new:
+                await logger.ainfo(
+                    "SKIP: regime max_new_entries 도달",
+                    today_new=today_new,
+                    effective_max=effective_max_daily_new,
+                    regime=regime_overlay.regime,
+                )
+                result.skipped.append(
+                    {
+                        "reason": "regime_max_new_entries_reached",
+                        "regime": regime_overlay.regime,
+                    },
+                )
+                return result
+
+    # 8) 가용 현금 + 전략 예산 격리 (PR 2a)
     available_cash = balance.available_cash
-    if available_cash <= params.min_order_amount:
+
+    # allowed_budget<=0 → 신규 진입 차단 (명확한 reason). None 은 레거시(무제한).
+    if allowed_budget is not None and allowed_budget <= 0:
         await logger.ainfo(
-            "SKIP: 현금 부족",
+            "SKIP: short_swing 예산 없음",
+            allowed_budget=allowed_budget,
+        )
+        result.skipped.append({"reason": "insufficient_budget"})
+        return result
+
+    # sizing 기준 cash = min(계좌 가용현금, 전략 예산). budget None 이면 전체 현금.
+    budget_cash = available_cash if allowed_budget is None else min(available_cash, allowed_budget)
+
+    if budget_cash <= params.min_order_amount:
+        await logger.ainfo(
+            "SKIP: 현금/예산 부족",
             available=available_cash,
+            budget_cash=budget_cash,
+            allowed_budget=allowed_budget,
             min_order=params.min_order_amount,
         )
-        result.skipped.append({"reason": "insufficient_cash"})
+        reason = "insufficient_budget" if allowed_budget is not None else "insufficient_cash"
+        result.skipped.append({"reason": reason})
         return result
 
     # ── 후보 로드 ─────────────────────────────────────────────────────────
@@ -367,8 +450,9 @@ async def run_entry_check(
     for cand in candidates:
         result.checked += 1
 
-        # 주문 상한 재확인 (루프 중 주문 성공으로 증가 가능)
-        if today_new >= params.max_daily_new_positions:
+        # 주문 상한 재확인 (루프 중 주문 성공으로 증가 가능). regime overlay 가
+        # max_new_entries_override 를 내렸다면 effective_max_daily_new 가 더 작다.
+        if today_new >= effective_max_daily_new:
             break
         if current_positions >= params.max_positions:
             break
@@ -470,10 +554,14 @@ async def run_entry_check(
         if remaining_slots <= 0:
             break
 
-        usable_cash = available_cash * (1 - params.cash_buffer_pct)
+        # PR 2a: sizing 은 전체 가용현금이 아니라 전략 예산(budget_cash) 기준.
+        usable_cash = budget_cash * (1 - params.cash_buffer_pct)
         target_value = usable_cash / remaining_slots
         target_value = max(params.min_order_amount, target_value)
         target_value = min(target_value, usable_cash)
+        # strategy_runtime 1회 주문 상한 (PR 2a)
+        if max_order_amount is not None:
+            target_value = min(target_value, max_order_amount)
 
         if target_value < params.min_order_amount:
             await logger.adebug(
@@ -505,6 +593,7 @@ async def run_entry_check(
             today_new += 1
             current_positions += 1
             available_cash -= order_price * quantity
+            budget_cash -= order_price * quantity  # PR 2a: 잔여 예산 차감
             continue
 
         # ── 주문 직전 재확인 ─────────────────────────────────────────────
@@ -646,5 +735,6 @@ async def run_entry_check(
         current_positions += 1
         # 가용현금 차감 (다음 종목 수량 계산에 반영)
         available_cash -= order_amount
+        budget_cash -= order_amount  # PR 2a: 잔여 예산 차감 (전략 예산 격리)
 
     return result

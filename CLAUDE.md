@@ -1,100 +1,44 @@
-# 키움 REST API 자동매매 시스템
+# 키움 REST API 자동매매
 
-> Python 3.12 / FastAPI + Next.js 16+ / uv / Ruff
-> 작업 디렉토리: ~/individual/stock/kiwoom-autotrade
+- 경로: `~/personal/stock/kiwoom-autotrade`
+- 스택: Python 3.12 · FastAPI · PostgreSQL · Next.js 16 · Airflow 3.1.8 · uv · Ruff
+- 공개 저장소. 계좌 금액·보유 수량·계정·비밀번호를 코드·문서·커밋에 적지 않음
 
-**이 파일은 인덱스(참조 포인터)다. 상세 규칙은 `.claude/rules/*.md`에 작성한다. CLAUDE.md에 구체적 명령어·절차를 직접 넣지 않는다.**
+## 현재 상태
 
----
+- 2026-06-18에 멈춤. 모의투자만 검증, 실거래 전환 이력 없음
+- 재개 전 `docs/status.md`를 먼저 읽음
+- 활성 전략 설정의 기준은 DB `strategy_runtime`. 시드 기준 `cross_momentum`만 켜짐. 백테스트 부진으로 교체 필요
+- AI 제안 소비(PR E2)는 미착수이며 금지
 
-## Current Status / 위험 게이트 (반드시 먼저 읽기)
+## 구조
 
-| 항목 | 값 |
+| 경로 | 역할 |
 |---|---|
-| 운영 모드 | 기본 모의투자 (`is_mock_trading=True`) |
-| balance API | fail-fast (PR #482/#483) — upstream hang 시 12s 504, broker 오류 502 |
-| AI hedge ingestion | `/api/v1/decisions/drafts` 동작 중, `ai_hedge` context auto-approval 제외 (#464) |
-| applied 마킹 정책 | 실 universe 반영 / 매수·매도 발생 기준 (#466). 단순 읽기로 applied 처리 금지 |
-| AI hedge live consumption | **금지** — PR E2 영역. lab(`../ai-hedge-fund-lab/`) observation §5 충족 + 사용자 OK 후에야 시작 |
-| Source of truth | broker holdings + available cash (Kiwoom). DB orders 적분 단독 사용 금지 |
-| Fake fallback | balance/order 실패의 가짜 정상값 fallback **금지** |
-| 머지 후 재빌드 | `bash scripts/post_merge_rebuild.sh` 표준 절차 |
+| `src/api/` | FastAPI 엔드포인트 |
+| `src/broker/` | 키움 API 클라이언트 |
+| `src/trading/` | 주문, 리스크 게이트, 전략 실행 (`orchestrator.py`) |
+| `src/strategy/`, `src/screening/`, `src/backtest/` | 신호, 종목 선별, 백테스트 |
+| `src/ai/` | LLM 분석. 자동 주문 경로는 연결하지 않음 |
+| `scripts/live_trader.py` | 모의 자동매매 실행기 |
+| `airflow/` | 데이터 수집·분석 DAG |
+| `frontend/` | Next.js 화면 |
 
-## 작업 시작 프로토콜 (MANDATORY)
+## 규칙
 
-**멀티파일 작업(파일 2개+ 변경)은 반드시:**
-1. `TeamCreate` → 팀 생성
-2. `TaskCreate` → 작업 분해 (blockedBy 의존성 설정)
-3. `Agent(team_name=..., isolation="worktree")` → teammate 투입
-4. 단일 파일 수정, 간단한 질의응답만 리드 직접 수행
-5. 리더만 Opus, teammate는 Sonnet
+- 항상 적용: `.claude/rules/safety.md` (거래 안전), `.claude/rules/workflow.md` (브랜치·테스트·재빌드)
+- 파일별 적용: `python.md`, `frontend.md`, `airflow.md`
 
-**모든 작업 완료 시:**
-- `.claude/memory/sessions/YYYY-MM-DD.md`에 세션 로그 append
-- `.claude/memory/project.md` 상태 업데이트 (필요시)
+## 문서
 
-## 핵심 규칙
+| 문서 | 내용 |
+|---|---|
+| `docs/status.md` | 멈춘 지점, 알려진 결함, 재개 순서, 실거래 전환 조건 |
+| `docs/decisions.md` | 유효한 결정, 폐기한 전략과 수치, 사고 교훈 |
+| `docs/kiwoom-rest-api/` | 키움 공식 명세 보는 법, 호출 한도, 주의할 점 |
 
-### 코딩
-- 백엔드: `.claude/rules/python.md` · `.claude/rules/trading.md`
-- 프론트엔드: `.claude/rules/frontend.md`
-- 데이터 파이프라인: `.claude/rules/airflow.md`
-- type hint 필수, docstring/주석 한글, 변수명 영어
+## 문서 관리
 
-### 보안 → `.claude/rules/security.md` (신규)
-- API 키/비밀번호 하드코딩 **금지** (`.env` 사용, argv 노출 금지)
-- 기본값 `is_mock_trading=True`, SQL은 ORM만
-- 3단계 방어: Claude Hook → pre-commit → GitHub Actions
-- 커밋 전: `pre-commit run --all-files`
-- 자세한 항목 (외부 API timeout, fake fallback 금지, MOCK_BASE_URL 정책 등): `.claude/rules/security.md`
-
-### 딥워크 → `.claude/rules/deep-work.md` (신규)
-- 고위험 / 멀티파일 / 거래 / 인증 / DB / PR 머지 작업은 바로 구현 금지
-- scope restatement → preflight → plan → implementation → self-review 순서 준수
-- "완료"는 검증 완료를 의미. 검증 전에는 "구현 완료, 검증 대기"로 보고
-- 완료 전 수동 점검: `/deep-check`
-
-### Git & GitHub → `.claude/rules/github-workflow.md`
-- `claude → feat/* → dev(squash) → main(merge)`
-- PR 생성 후 Actions 확인 필수, 통과 전 머지 금지
-
-### 머지 후 재빌드 → `.claude/rules/post-merge-rebuild.md`
-- main 머지 + claude sync 직후 `bash scripts/post_merge_rebuild.sh` 실행
-- 변경 경로(frontend/* vs src/scripts/alembic/...)별로 영향 컨테이너만 재빌드
-- airflow 자동 대상 제외, alembic 마이그레이션 자동 적용 금지
-
-### 테스트 → `.claude/rules/testing.md` (신규)
-- 커버리지 **85%+** (미만 시 커밋/PR 금지)
-- 코드 변경 후 관련 테스트 + QA 검증 필수
-- API/trading/order/reconcile 변경은 상태 전이 + endpoint 테스트
-- 자세한 범위 매트릭스: `.claude/rules/testing.md`
-
-### 에스컬레이션 → `.claude/rules/escalation.md` (신규)
-- 자율 결정: 문서 수정, 테스트 실행, feature branch, read-only QA, mock pipeline
-- 사용자 확인 필수: 실거래 전환, 주문 로직 변경, AI hedge live consumption 시작, broker/order API 추가, alembic apply, dev→main 코드 변경 머지, secrets 변경, force push
-
-### 문서 → `.claude/rules/doc-lifecycle.md` + `.claude/rules/doc-freshness.md` (신규)
-- 활성 문서는 변경 시 즉시 갱신
-- 결정 변경 시 관련 문서 전부 갱신
-- 문서 vs 코드 충돌 시 **코드 우선**, 같은 PR 에서 문서 동기화
-
-### 에이전트 → `.claude/rules/agent-roles.md`
-- 서브에이전트(탐색/분석)와 팀 에이전트(구현/테스트) 구분
-- 팀: 3~5명, worktree 격리, 1입력 1출력
-- 세션 로깅: `.claude/rules/agent-logging.md`
-
-### 프롬프팅 → `.claude/rules/prompting-guide.md`
-- 효과적인 명령 패턴, 안티패턴, 컨텍스트 관리 가이드
-
-### 커뮤니케이션
-- 한글 대화, 리드가 문서 기반 자율 판단
-- 판단 불가능한 것만 에스컬레이션
-- 설계 결정에 트레이드오프 근거 필수
-
-## AI hedge integration (현재)
-
-- 양 repo 인계 문서: `docs/ai-hedge/AI_HEDGE_FUND_INTEGRATION_HANDOFF.md`
-- PR E1/E2 설계 (main 머지 완료): `docs/ai-hedge/PR_E_DESIGN.md`
-- 전체 로드맵: `docs/ai-hedge/PROPOSAL_QUALITY_ROADMAP.md`
-- lab repo 위치: `../ai-hedge-fund-lab/`
-- 현재 단계: lab observation. **본 repo 에서 AI hedge 결정의 live consumption 코드 시작 금지** (PR E2 미진입).
+- 문서와 코드가 다르면 코드 기준. 같은 PR에서 문서 수정
+- 새 문서보다 위 파일을 고침. 세션 로그·날짜별 결과 문서는 만들지 않음
+- 끝난 내용은 지움. 이전 문서는 git 이력에서 확인

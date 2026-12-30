@@ -43,7 +43,6 @@ htmlcov/
 
 # 로컬 설정
 .claude/settings.local.json
-.claude/memory/activity/
 
 # Node.js / 프론트엔드
 node_modules/
@@ -72,6 +71,11 @@ backups/
 logs/*.log
 docs/backtest-results/*.log
 
+# backtest-results 신규 산출물 차단 (2026-06-11 문서 정리)
+# - 이미 tracked 인 11개 (설계 의사결정 근거: walk_forward_*/daily_backtest_*/strategy_comparison 등) 는 영향 없음
+# - live_*.json (모의 거래 기록) / screened_*.json (스크리닝 산출물) / 신규 backtest json 은 커밋 금지 — 로컬 보관
+docs/backtest-results/*.json
+
 # 원본 문서 / 대용량 파일
 *.pdf
 kiwoom_api_limit.txt
@@ -90,3 +94,7 @@ airflow/airflow.db
 
 # uv (애플리케이션이므로 lock 파일 커밋)
 .python-version
+
+# regime daily dry-run 산출물 — 실계좌 금융정보 포함 → 커밋 금지 (public repo).
+/outputs/regime/
+/outputs/rebalance/

@@ -1,3 +1,8 @@
+---
+paths:
+  - "airflow/**"
+---
+
 # Airflow DAG 작성 규칙
 
 ## 버전

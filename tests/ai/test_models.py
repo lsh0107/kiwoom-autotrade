@@ -1,4 +1,4 @@
-"""AI 분석 모델 + AIConfig Pydantic 모델 검증 테스트.
+"""AI 분석 Pydantic 모델 검증 테스트.
 
 Pydantic 생성/필드 boilerplate 는 parametrize 로 통합하고,
 비즈니스 불변식(경계값, 유효성) 은 개별 테스트로 유지한다.
@@ -10,7 +10,6 @@ import pytest
 from pydantic import ValidationError
 
 from src.ai.analysis.models import AnalysisContext, TradingSignal
-from src.ai.config import AIConfig
 
 
 class TestTradingSignal:
@@ -161,33 +160,3 @@ class TestAnalysisContext:
         ctx = AnalysisContext(**kwargs)
         for k, v in expected.items():
             assert getattr(ctx, k) == v
-
-
-class TestAIConfig:
-    """AIConfig 모델 검증 테스트."""
-
-    def test_default_values(self) -> None:
-        """AIConfig 기본값 검증 (비즈니스 기본값 불변식)."""
-        config = AIConfig()
-        assert config.enable_auto_trading is False
-        assert config.analysis_interval_minutes == 30
-        assert config.buy_confidence_threshold == 0.7
-        assert config.sell_confidence_threshold == 0.6
-        assert config.max_position_pct == 30.0
-        assert config.max_symbols == 10
-        assert config.check_market_hours is True
-
-    def test_custom_values(self) -> None:
-        """커스텀 설정값이 그대로 반영된다."""
-        config = AIConfig(
-            enable_auto_trading=True,
-            analysis_interval_minutes=15,
-            buy_confidence_threshold=0.8,
-            sell_confidence_threshold=0.7,
-            max_position_pct=20.0,
-            max_symbols=5,
-            check_market_hours=False,
-        )
-        assert config.enable_auto_trading is True
-        assert config.analysis_interval_minutes == 15
-        assert config.max_symbols == 5
